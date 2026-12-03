@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
 <meta name="theme-color" content="#151a14">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -11,162 +11,261 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>Rastro</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
-/* Una sola pantalla oscura, botones grandes para usar con guantes; acento naranja de cacería */
+/* Mapa a pantalla completa; controles grandes para usar con guantes; acento naranja de cacería */
 :root{
-  --bg:#151a14; --panel:#1f261d; --line:#34402f; --fg:#eef0e6; --muted:#a3ab96;
+  --bg:#151a14; --panel:#1f261dee; --solid:#1f261d; --line:#34402f; --fg:#eef0e6; --muted:#a3ab96;
   --blaze:#ff6a13; --car:#4fb3ff; --kill:#ff4d4d; --pin:#e8c547; --ok:#6fcf73;
+  --st:env(safe-area-inset-top,0px); --sb:env(safe-area-inset-bottom,0px);
+  --sl:max(10px,env(safe-area-inset-left,0px)); --sr:max(10px,env(safe-area-inset-right,0px));
   color-scheme:dark;
 }
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-html,body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-body{padding:env(safe-area-inset-top,0) max(14px,env(safe-area-inset-right,0px)) calc(20px + env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px))}
-main{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:14px;padding-top:10px}
-header{display:flex;align-items:center;justify-content:space-between;gap:10px}
-h1{font-size:1.5rem;margin:0;letter-spacing:.02em}
-h1 span{color:var(--blaze)}
-h2{font-size:.8rem;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin:0 0 8px}
-.gps{font-size:.8rem;padding:4px 10px;border-radius:999px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+#map{position:fixed;inset:0;background:#10140f}
+.leaflet-container{background:#10140f;font:inherit}
+.leaflet-control-attribution{font-size:9px;background:#000a!important;color:#ccc}
+.leaflet-control-attribution a{color:#ddd}
+.leaflet-bottom{bottom:calc(var(--sb) + 170px)}
+button{font:inherit;color:inherit;cursor:pointer;border-radius:12px;border:1px solid var(--line);background:#263023;padding:10px 12px}
+button:focus-visible{outline:3px solid var(--blaze);outline-offset:2px}
+button:active{transform:scale(.97)}
+
+.top{position:fixed;top:0;left:0;right:0;z-index:500;padding:calc(var(--st) + 8px) var(--sr) 8px var(--sl);display:flex;gap:8px;align-items:center;pointer-events:none}
+.top>*{pointer-events:auto}
+.brand{font-weight:800;font-size:1.15rem;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 12px}
+.brand span{color:var(--blaze)}
+.gps{font-size:.8rem;padding:6px 10px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--muted);white-space:nowrap}
 .gps.ok{color:var(--ok);border-color:var(--ok)}
 .gps.bad{color:var(--kill);border-color:var(--kill)}
-section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
-.marks{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-button{font:inherit;color:inherit;cursor:pointer;border-radius:12px;border:1px solid var(--line);background:#263023;padding:12px}
-button:focus-visible{outline:3px solid var(--blaze);outline-offset:2px}
-button:active{transform:scale(.98)}
-.big{min-height:84px;font-weight:700;font-size:1.05rem;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
-.big small{font-weight:400;color:var(--muted);font-size:.78rem}
-.big.car{border-color:var(--car)} .big.car b{color:var(--car)}
-.big.kill{border-color:var(--kill)} .big.kill b{color:var(--kill)}
-.row{display:flex;gap:8px;flex-wrap:wrap}
-.row button{flex:1 1 auto}
-.targets{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
-.chip{flex:0 0 auto;padding:8px 12px;border-radius:999px;font-size:.9rem}
+.spacer{flex:1}
+.fab{background:var(--panel);min-width:46px;min-height:46px;font-weight:700}
+
+.side{position:fixed;right:var(--sr);top:calc(var(--st) + 70px);z-index:500;display:flex;flex-direction:column;gap:8px}
+.side .on{background:var(--blaze);color:#1a0d02;border-color:var(--blaze)}
+
+.layers{position:fixed;right:calc(var(--sr) + 56px);top:calc(var(--st) + 70px);z-index:600;background:var(--solid);border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px;min-width:230px;max-width:calc(100vw - 80px)}
+.layers h3{margin:0;font-size:.75rem;text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
+.layers button{text-align:left}
+.layers .sel{border-color:var(--blaze);color:var(--blaze);font-weight:700}
+.swatches{display:grid;grid-template-columns:auto 1fr;gap:4px 8px;font-size:.78rem;color:var(--muted);align-items:center}
+.sw{width:14px;height:14px;border-radius:3px;border:1px solid #0006}
+
+.bottom{position:fixed;left:0;right:0;bottom:0;z-index:500;padding:0 var(--sr) calc(var(--sb) + 10px) var(--sl);display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.bottom>*{pointer-events:auto}
+.navcard{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:10px 12px;display:grid;grid-template-columns:64px 1fr;gap:4px 12px;align-items:center;max-width:620px;width:100%;margin:0 auto}
+#arrow{width:64px;height:64px;grid-row:span 2;transition:transform .25s ease-out}
+.dist{font-size:1.8rem;font-weight:800;font-variant-numeric:tabular-nums;line-height:1}
+.dir{color:var(--muted);font-size:.82rem;min-width:0}
+.targets{grid-column:1/-1;display:flex;gap:6px;overflow-x:auto}
+.targets:empty{display:none}
+.chip{flex:0 0 auto;padding:6px 10px;border-radius:999px;font-size:.85rem}
 .chip.on{background:var(--blaze);border-color:var(--blaze);color:#1a0d02;font-weight:700}
-.nav{display:grid;grid-template-columns:1fr;justify-items:center;gap:6px;text-align:center}
-#arrow{width:170px;height:170px;transition:transform .25s ease-out}
-.dist{font-size:2.6rem;font-weight:800;font-variant-numeric:tabular-nums;line-height:1}
+.actions{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;max-width:620px;width:100%;margin:0 auto}
+.act{background:var(--panel);display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px;font-size:.72rem;font-weight:600;min-height:62px;justify-content:center}
+.act b{font-size:1.35rem;line-height:1}
+.act.car{border-color:var(--car)} .act.kill{border-color:var(--kill)}
+.act.rec{border-color:var(--kill);color:var(--kill)}
+
+.info{position:fixed;inset:0;z-index:900;background:var(--bg);overflow-y:auto;padding:calc(var(--st) + 12px) var(--sr) calc(var(--sb) + 24px) var(--sl)}
+.info main{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.info header{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.info h1{font-size:1.4rem;margin:0}
+h2{font-size:.8rem;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin:0 0 8px}
+section{background:var(--solid);border:1px solid var(--line);border-radius:14px;padding:14px}
+.note{font-size:.78rem;color:var(--muted);margin:8px 0 0}
+.hours{display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:center}
+.hours .v{font-size:1.6rem;font-weight:800;font-variant-numeric:tabular-nums}
 .sub{color:var(--muted);font-size:.9rem}
-.empty{color:var(--muted);text-align:center;padding:16px 4px}
-canvas{width:100%;aspect-ratio:1;max-width:100%;display:block;border-radius:10px;background:#10140f}
-.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:.8rem;color:var(--muted);margin-top:8px}
-.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:middle}
-.rec{border-color:var(--kill);color:var(--kill);font-weight:700}
-ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
-li.pt{display:flex;align-items:center;gap:10px;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:8px}
-li.pt div{min-width:0}
-li.pt .name{font-weight:600}
-li.pt .meta{font-size:.8rem;color:var(--muted);font-variant-numeric:tabular-nums}
-li.pt button{padding:8px 10px;font-size:.85rem}
-.sp{display:grid;grid-template-columns:1fr;gap:6px}
+.sp{display:grid;gap:6px}
 .sp div{display:flex;justify-content:space-between;gap:10px;border-bottom:1px dashed var(--line);padding-bottom:6px}
 .sp b{font-weight:600}
 .sp span{color:var(--muted);font-size:.85rem;text-align:right}
 select,input{font:inherit;color:var(--fg);background:#10140f;border:1px solid var(--line);border-radius:10px;padding:10px;width:100%}
-.hours{display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:center}
-.hours .v{font-size:1.6rem;font-weight:800;font-variant-numeric:tabular-nums}
-.note{font-size:.78rem;color:var(--muted);margin:8px 0 0}
-.sheet{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;z-index:20}
-.sheet>div{background:var(--panel);border:1px solid var(--line);border-radius:16px 16px 0 0;padding:16px;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px));width:100%;max-width:560px;display:flex;flex-direction:column;gap:10px}
+ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+li.pt{display:flex;align-items:center;gap:10px;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:8px}
+li.pt>div{min-width:0}
+li.pt .name{font-weight:600}
+li.pt .meta{font-size:.78rem;color:var(--muted);font-family:ui-monospace,Menlo,monospace;user-select:all}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row button{flex:1 1 auto}
+.empty{color:var(--muted);text-align:center;padding:12px 4px}
+.danger{color:var(--kill)}
+.primary{background:var(--blaze);border-color:var(--blaze);color:#1a0d02;font-weight:700}
+progress{width:100%;height:10px;accent-color:var(--blaze)}
+
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;z-index:1000}
+.sheet>div{background:var(--solid);border:1px solid var(--line);border-radius:16px 16px 0 0;padding:16px;padding-bottom:calc(16px + var(--sb));width:100%;max-width:560px;display:flex;flex-direction:column;gap:10px}
 .quick{display:flex;flex-wrap:wrap;gap:8px}
 .quick button{padding:8px 12px;border-radius:999px;font-size:.9rem}
-.primary{background:var(--blaze);border-color:var(--blaze);color:#1a0d02;font-weight:700}
-.danger{color:var(--kill)}
-.coords{font-family:ui-monospace,Menlo,monospace;font-size:.85rem;user-select:all}
+
+.mk{width:34px;height:34px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);display:grid;place-items:center;border:2px solid #fff;box-shadow:0 2px 6px #0009}
+.mk span{transform:rotate(45deg);font-size:16px}
+.me{width:20px;height:20px;border-radius:50%;background:#4fb3ff;border:3px solid #fff;box-shadow:0 0 0 6px #4fb3ff44}
+.toast{position:fixed;left:50%;transform:translateX(-50%);top:calc(var(--st) + 66px);z-index:950;background:var(--solid);border:1px solid var(--blaze);border-radius:999px;padding:8px 14px;font-size:.9rem;max-width:90vw;text-align:center}
+.maperr{position:fixed;inset:0;display:grid;place-items:center;padding:24px;text-align:center;color:var(--muted);z-index:1}
 @media (prefers-reduced-motion:reduce){#arrow{transition:none}}
 </style>
 </head>
 <body>
-<main>
-  <header>
-    <h1>Rastr<span>o</span></h1>
-    <div id="gps" class="gps">Buscando GPS…</div>
-  </header>
+<div class="maperr" id="mapErr" hidden></div>
+<div id="map"></div>
 
-  <section>
-    <div class="marks">
-      <button class="big car" id="btnCar"><b>🚙 Marcar carro</b><small>Donde lo dejó parqueado</small></button>
-      <button class="big kill" id="btnKill"><b>🦌 Marcar animal</b><small>Donde cayó o lo cazó</small></button>
-    </div>
-    <div class="row" style="margin-top:10px">
-      <button id="btnPin">📍 Otro punto</button>
-      <button id="btnRec">⏺ Grabar camino</button>
-    </div>
-  </section>
+<div class="top">
+  <div class="brand">Rastr<span>o</span></div>
+  <div id="gps" class="gps" data-t="gpsWait">Buscando GPS…</div>
+  <div class="spacer"></div>
+  <button id="btnLang" class="fab" aria-label="Idioma / Language">EN</button>
+</div>
 
-  <section>
-    <h2>Volver a…</h2>
+<div class="side">
+  <button id="btnLayers" class="fab" aria-label="Capas">🗺️</button>
+  <button id="btnFollow" class="fab on" aria-label="Seguirme">◎</button>
+  <button id="btnCompass" class="fab" aria-label="Brújula">🧭</button>
+</div>
+
+<div class="layers" id="layers" hidden>
+  <h3 data-t="base">Mapa</h3>
+  <button data-base="sat" data-t="sat">🛰️ Satélite</button>
+  <button data-base="hyb" data-t="hyb">🛰️ Satélite + carreteras</button>
+  <button data-base="topo" data-t="topo">⛰️ Topográfico</button>
+  <h3 data-t="overlays">Capas</h3>
+  <button id="btnLand" data-t="land">🟨 Tierras públicas</button>
+  <div class="swatches" id="landLegend">
+    <i class="sw" style="background:#fede9a"></i><span data-t="lgBLM">BLM (federal)</span>
+    <i class="sw" style="background:#cde6b9"></i><span data-t="lgUSFS">Bosque Nacional (Forest Service)</span>
+    <i class="sw" style="background:#bbd7f0"></i><span data-t="lgState">Tierra del estado</span>
+    <i class="sw" style="background:#e0cdee"></i><span data-t="lgOtherFed">Otras federales (parques, refugios…)</span>
+    <i class="sw" style="background:transparent;border-style:dashed"></i><span data-t="lgPrivate">Sin color: privada o sin dato</span>
+  </div>
+</div>
+
+<div class="bottom">
+  <div class="navcard">
+    <svg id="arrow" viewBox="0 0 100 100" aria-hidden="true">
+      <circle cx="50" cy="50" r="46" fill="#10140f" stroke="#34402f" stroke-width="4"/>
+      <path d="M50 10 L72 72 L50 60 L28 72 Z" fill="#ff6a13"/>
+    </svg>
+    <div class="dist" id="dist">—</div>
+    <div class="dir" id="dir" data-t="dirEmpty">Marque un punto para que la flecha lo guíe</div>
     <div class="targets" id="targets"></div>
-    <div class="nav" id="nav">
-      <svg id="arrow" viewBox="0 0 100 100" aria-hidden="true">
-        <circle cx="50" cy="50" r="46" fill="none" stroke="#34402f" stroke-width="3"/>
-        <path d="M50 8 L72 70 L50 58 L28 70 Z" fill="#ff6a13"/>
-      </svg>
-      <div class="dist" id="dist">—</div>
-      <div class="sub" id="dir">Marque un punto para que la flecha lo guíe</div>
-      <button id="btnCompass" style="margin-top:6px">🧭 Activar brújula</button>
-    </div>
-  </section>
+  </div>
+  <div class="actions">
+    <button class="act car" id="btnCar"><b>🚙</b><span data-t="aCar">Carro</span></button>
+    <button class="act kill" id="btnKill"><b>🦌</b><span data-t="aKill">Animal</span></button>
+    <button class="act" id="btnPin"><b>📍</b><span data-t="aPin">Punto</span></button>
+    <button class="act" id="btnRec"><b>⏺</b><span id="recLbl" data-t="aRec">Grabar</span></button>
+    <button class="act" id="btnInfo"><b>☰</b><span data-t="aMore">Más</span></button>
+  </div>
+</div>
 
-  <section>
-    <h2>Mapa sin internet</h2>
-    <canvas id="radar" width="600" height="600"></canvas>
-    <div class="legend">
-      <span><i class="dot" style="background:#fff"></i>Usted</span>
-      <span><i class="dot" style="background:var(--car)"></i>Carro</span>
-      <span><i class="dot" style="background:var(--kill)"></i>Animal</span>
-      <span><i class="dot" style="background:var(--pin)"></i>Otros</span>
-      <span><i class="dot" style="background:var(--blaze)"></i>Camino</span>
-    </div>
-    <p class="note">El norte queda arriba. Funciona sin señal: el GPS del teléfono no usa datos.</p>
-  </section>
+<div class="info" id="info" hidden>
+  <main>
+    <header><h1>Rastr<span style="color:var(--blaze)">o</span></h1><button id="btnCloseInfo" class="primary" data-t="backMap">← Mapa</button></header>
 
-  <section>
-    <h2>Horas de cacería hoy</h2>
-    <div class="hours">
-      <div><div class="sub">Empieza</div><div class="v" id="hStart">—</div></div>
-      <div><div class="sub">Termina</div><div class="v" id="hEnd">—</div></div>
-    </div>
-    <p class="note" id="hNote">Media hora antes de la salida del sol hasta media hora después de la puesta. Calculado con su ubicación. Confirme siempre en el reglamento de ODFW.</p>
-  </section>
+    <section>
+      <h2 data-t="offTitle">Mapa sin internet</h2>
+      <p class="note" style="margin-top:0" data-t="offNote">Antes de salir, con señal, acerque el mapa a la zona donde va a cazar y toque este botón.</p>
+      <div class="row" style="margin-top:10px"><button id="btnDownload" class="primary" data-t="offBtn">⬇️ Guardar la zona que estoy viendo</button></div>
+      <progress id="dlProg" value="0" max="1" hidden></progress>
+      <p class="note" id="dlMsg"></p>
+    </section>
 
-  <section>
-    <h2>Especies en esta zona</h2>
-    <select id="region" aria-label="Zona de Oregon"></select>
-    <div class="sp" id="species" style="margin-top:10px"></div>
-    <p class="note">Guía general de Oregon. Las temporadas, unidades y tags cambian cada año: revise el reglamento de ODFW antes de salir.</p>
-  </section>
+    <section>
+      <h2 data-t="hoursTitle">Horas de cacería hoy</h2>
+      <div class="hours">
+        <div><div class="sub" data-t="start">Empieza</div><div class="v" id="hStart">—</div></div>
+        <div><div class="sub" data-t="end">Termina</div><div class="v" id="hEnd">—</div></div>
+      </div>
+      <p class="note" data-t="hoursNote"></p>
+    </section>
 
-  <section>
-    <h2>Puntos guardados</h2>
-    <ul id="list"></ul>
-  </section>
-</main>
+    <section>
+      <h2 data-t="spTitle">Especies en esta zona</h2>
+      <select id="region" aria-label="Zona"></select>
+      <div class="sp" id="species" style="margin-top:10px"></div>
+      <p class="note" data-t="spNote"></p>
+    </section>
+
+    <section>
+      <h2 data-t="saved">Puntos guardados</h2>
+      <ul id="list"></ul>
+    </section>
+  </main>
+</div>
 
 <div class="sheet" id="sheet" hidden>
   <div>
     <h2 id="sheetTitle">Nuevo punto</h2>
     <div class="quick" id="quick"></div>
-    <input id="pinName" placeholder="Nombre del punto" maxlength="40">
+    <input id="pinName" placeholder="Nombre del punto" maxlength="40" aria-label="Nombre">
     <div class="row">
-      <button id="sheetCancel">Cancelar</button>
-      <button id="sheetOk" class="primary">Guardar aquí</button>
+      <button id="sheetCancel" data-t="cancel">Cancelar</button>
+      <button id="sheetOk" class="primary" data-t="saveHere">Guardar aquí</button>
     </div>
   </div>
 </div>
+<div class="toast" id="toast" hidden></div>
 
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 "use strict";
+const $=id=>document.getElementById(id);
+
+// ---------- idioma / language ----------
+const TXT={
+ es:{gpsWait:"Buscando GPS…",aCar:"Carro",aKill:"Animal",aPin:"Punto",aRec:"Grabar",aRecStop:"Parar",aMore:"Más",
+  dirEmpty:"Marque un punto para que la flecha lo guíe",base:"Mapa",sat:"🛰️ Satélite",hyb:"🛰️ Satélite + carreteras",topo:"⛰️ Topográfico",
+  overlays:"Capas",land:"🟨 Tierras públicas",lgBLM:"BLM (federal)",lgUSFS:"Bosque Nacional (Forest Service)",lgState:"Tierra del estado",
+  lgOtherFed:"Otras federales (parques, refugios…)",lgPrivate:"Sin color: privada o sin dato",backMap:"← Mapa",
+  offTitle:"Mapa sin internet",offNote:"Antes de salir, con señal, acerque el mapa a la zona donde va a cazar y toque este botón. Se guardan las imágenes de esa zona para verlas sin internet.",
+  offBtn:"⬇️ Guardar la zona que estoy viendo",offTooBig:"La zona es muy grande. Acerque más el mapa y vuelva a intentar.",offDone:"Listo: {n} imágenes guardadas para usar sin señal.",offRun:"Guardando {a} de {b}…",offFail:"Sin internet: conéctese para guardar la zona.",
+  hoursTitle:"Horas de cacería hoy",start:"Empieza",end:"Termina",
+  hoursNote:"Media hora antes de la salida del sol hasta media hora después de la puesta. Calculado con su ubicación. Confirme siempre en el reglamento de ODFW.",
+  spTitle:"Especies en esta zona",spNote:"Guía general de Oregon. Las temporadas, unidades y tags cambian cada año: revise el reglamento de ODFW antes de salir.",
+  saved:"Puntos guardados",cancel:"Cancelar",saveHere:"Guardar aquí",newPt:"Nuevo punto",newPtHere:"Punto en el mapa",whichAnimal:"¿Qué animal?",ptName:"Nombre del punto",
+  noGPS:"Sin GPS",gpsDenied:"Permiso de GPS negado",gpsNoSignal:"Sin señal GPS",waitGPS:"Esperando GPS",noFixYet:"Todavía no hay GPS. Espere unos segundos al aire libre.",
+  savedMsg:"guardado",arrived:"¡Llegó!",northUp:" · flecha con el norte arriba (toque 🧭)",holdTip:"Consejo: deje el dedo quieto sobre el mapa para marcar un punto ahí.",
+  noPoints:"Aún no hay puntos. Toque “Carro” apenas se baje.",del:"Borrar",go:"Ir",sure:"¿Seguro?",delTrail:"Borrar camino grabado",sureAgain:"¿Seguro? Toque otra vez",
+  byLoc:"📍 Según mi ubicación",outOR:"Está fuera de Oregon. Escoja una zona arriba.",waitOrPick:"Esperando GPS… o escoja una zona arriba.",
+  compassNo:"La brújula no tiene permiso",compassNA:"Este teléfono no tiene brújula",compassOk:"Brújula activada",
+  mapFail:"El mapa no cargó. Abra la app una vez con internet para que quede guardado.",
+  car:"Carro",kill:"Animal",pin:"Punto",locale:"es-CO",
+  card:["Norte","Noreste","Este","Sureste","Sur","Suroeste","Oeste","Noroeste"],
+  qpin:["Rastro de sangre","Puesto / tree stand","Agua","Comedero","Cámara","Huellas","Portón"],qkill:["Venado","Alce","Oso","Pavo"]},
+ en:{gpsWait:"Finding GPS…",aCar:"Truck",aKill:"Animal",aPin:"Spot",aRec:"Record",aRecStop:"Stop",aMore:"More",
+  dirEmpty:"Mark a spot and the arrow will guide you",base:"Map",sat:"🛰️ Satellite",hyb:"🛰️ Satellite + roads",topo:"⛰️ Topo",
+  overlays:"Layers",land:"🟨 Public land",lgBLM:"BLM (federal)",lgUSFS:"National Forest (Forest Service)",lgState:"State land",
+  lgOtherFed:"Other federal (parks, refuges…)",lgPrivate:"No color: private or no data",backMap:"← Map",
+  offTitle:"Offline map",offNote:"Before you leave, with signal, zoom the map to your hunting area and tap this button. The imagery for that area is saved so you can see it with no signal.",
+  offBtn:"⬇️ Save the area I'm looking at",offTooBig:"That area is too big. Zoom in more and try again.",offDone:"Done: {n} map images saved for offline use.",offRun:"Saving {a} of {b}…",offFail:"No internet: connect to save the area.",
+  hoursTitle:"Hunting hours today",start:"Starts",end:"Ends",
+  hoursNote:"Half an hour before sunrise to half an hour after sunset, from your location. Always confirm in the ODFW regulations.",
+  spTitle:"Species in this area",spNote:"General Oregon guide. Seasons, units and tags change every year: check the ODFW regulations before you go.",
+  saved:"Saved spots",cancel:"Cancel",saveHere:"Save here",newPt:"New spot",newPtHere:"Spot on the map",whichAnimal:"Which animal?",ptName:"Spot name",
+  noGPS:"No GPS",gpsDenied:"GPS permission denied",gpsNoSignal:"No GPS signal",waitGPS:"Waiting for GPS",noFixYet:"No GPS yet. Wait a few seconds outdoors.",
+  savedMsg:"saved",arrived:"You're there!",northUp:" · arrow is north-up (tap 🧭)",holdTip:"Tip: press and hold on the map to drop a spot there.",
+  noPoints:"No spots yet. Tap “Truck” as soon as you get out.",del:"Delete",go:"Go",sure:"Sure?",delTrail:"Delete recorded track",sureAgain:"Sure? Tap again",
+  byLoc:"📍 Based on my location",outOR:"You're outside Oregon. Pick an area above.",waitOrPick:"Waiting for GPS… or pick an area above.",
+  compassNo:"Compass permission denied",compassNA:"This phone has no compass",compassOk:"Compass on",
+  mapFail:"The map didn't load. Open the app once with internet so it gets saved.",
+  car:"Truck",kill:"Animal",pin:"Spot",locale:"en-US",
+  card:["North","Northeast","East","Southeast","South","Southwest","West","Northwest"],
+  qpin:["Blood trail","Stand / tree stand","Water","Feeder","Trail camera","Tracks","Gate"],qkill:["Deer","Elk","Bear","Turkey"]}
+};
+let LANG="es";
+try{LANG=localStorage.getItem("rastro-lang")||((navigator.language||"es").toLowerCase().startsWith("es")?"es":"en");}catch(e){}
+const T=k=>TXT[LANG][k];
+
 // ---------- datos ----------
 const KEY="rastro-v1";
-let S={points:[],trail:[],target:null,recording:false};
+let S={points:[],trail:[],target:null,recording:false,base:"topo",land:true,view:null};
 try{const raw=localStorage.getItem(KEY); if(raw) S=Object.assign(S,JSON.parse(raw));}catch(e){}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
+function persist(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
 
-let pos=null;        // {lat,lon,acc,heading,speed,t}
-let compass=null;    // grados desde el norte
-const $=id=>document.getElementById(id);
+let pos=null, compass=null, follow=true;
 
 // ---------- matemáticas ----------
 const R=6371000, rad=d=>d*Math.PI/180, deg=r=>r*180/Math.PI;
@@ -178,23 +277,63 @@ function bearing(a,b){const y=Math.sin(rad(b.lon-a.lon))*Math.cos(rad(b.lat));
   return (deg(Math.atan2(y,x))+360)%360;}
 function fmtDist(m){const yd=m*1.09361; if(yd<440) return Math.round(yd)+" yd";
   return (m/1609.34).toFixed(m<16093?2:1)+" mi";}
-function fmtM(m){return m<1000?Math.round(m)+" m":(m/1000).toFixed(2)+" km";}
-const CARD=["Norte","Noreste","Este","Sureste","Sur","Suroeste","Oeste","Noroeste"];
-const card=b=>CARD[Math.round(b/45)%8];
+const card=b=>T("card")[Math.round(b/45)%8];
+function destPoint(p,b,d){const dr=d/R, la=rad(p.lat), lo=rad(p.lon), br=rad(b);
+  const la2=Math.asin(Math.sin(la)*Math.cos(dr)+Math.cos(la)*Math.sin(dr)*Math.cos(br));
+  const lo2=lo+Math.atan2(Math.sin(br)*Math.sin(dr)*Math.cos(la),Math.cos(dr)-Math.sin(la)*Math.sin(la2));
+  return [deg(la2),deg(lo2)];}
+
+// ---------- mapa ----------
+const HAS_MAP=typeof L!=="undefined";
+let map=null, BASES={}, LAND=null, curBase=null, trailLine=null, markers=null, meMarker=null, accCircle=null, headLine=null, guide=null;
+if(HAS_MAP){
+  const ESRI="https://server.arcgisonline.com/ArcGIS/rest/services/";
+  const img=()=>L.tileLayer(ESRI+"World_Imagery/MapServer/tile/{z}/{y}/{x}",{maxZoom:19,maxNativeZoom:18,attribution:"Imagery © Esri, Maxar"});
+  BASES={
+    sat:[img()],
+    hyb:[img(),L.tileLayer(ESRI+"Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}",{maxZoom:19,maxNativeZoom:18}),
+         L.tileLayer(ESRI+"Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",{maxZoom:19,maxNativeZoom:18})],
+    topo:[L.tileLayer("https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}",{maxZoom:19,maxNativeZoom:16,attribution:"USGS The National Map"})]
+  };
+  LAND=L.tileLayer("https://gis.blm.gov/arcgis/rest/services/lands/BLM_Natl_SMA_Cached_without_PriUnk/MapServer/tile/{z}/{y}/{x}",
+    {maxZoom:19,maxNativeZoom:14,opacity:0.45,attribution:"Land status: BLM SMA"});
+  const st=S.view||{lat:43.79,lon:-123.06,z:11};
+  map=L.map("map",{zoomControl:false}).setView([st.lat,st.lon],st.z);
+  trailLine=L.polyline([],{color:"#ff6a13",weight:5,opacity:.9}).addTo(map);
+  markers=L.layerGroup().addTo(map);
+  map.on("click",()=>{$("layers").hidden=true;});
+  map.on("dragstart",()=>{follow=false;$("btnFollow").classList.remove("on");});
+  map.on("moveend",()=>{const c=map.getCenter(); S.view={lat:c.lat,lon:c.lng,z:map.getZoom()}; persist();});
+  map.on("contextmenu",e=>openSheet("pin",{lat:e.latlng.lat,lon:e.latlng.lng}));
+}else{
+  const e=$("mapErr"); e.hidden=false; e.textContent=T("mapFail");
+}
+function setBase(k){ if(!HAS_MAP) return; if(curBase) BASES[curBase].forEach(l=>map.removeLayer(l)); curBase=k; BASES[k].forEach(l=>l.addTo(map)); if(S.land){LAND.remove();LAND.addTo(map);} S.base=k; persist(); markLayerButtons();}
+function setLand(on){S.land=on; if(HAS_MAP){ if(on) LAND.addTo(map); else LAND.remove(); } persist(); markLayerButtons();}
+function markLayerButtons(){
+  document.querySelectorAll("[data-base]").forEach(b=>b.classList.toggle("sel",b.dataset.base===S.base));
+  $("btnLand").classList.toggle("sel",!!S.land); $("landLegend").hidden=!S.land;
+}
+document.querySelectorAll("[data-base]").forEach(b=>b.onclick=()=>setBase(b.dataset.base));
+$("btnLand").onclick=()=>setLand(!S.land);
+$("btnLayers").onclick=()=>{$("layers").hidden=!$("layers").hidden;};
+$("btnFollow").onclick=()=>{follow=true;$("btnFollow").classList.add("on"); if(pos&&HAS_MAP) map.setView([pos.lat,pos.lon],Math.max(map.getZoom(),15));};
+function pinIcon(type){const t=TYPES[type];
+  return L.divIcon({className:"",html:'<div class="mk" style="background:'+t.color+'"><span>'+t.icon+'</span></div>',iconSize:[34,34],iconAnchor:[17,34]});}
 
 // ---------- GPS ----------
 function startGPS(){
-  if(!("geolocation" in navigator)){setGPS("Sin GPS","bad");return;}
+  if(!("geolocation" in navigator)){setGPS(T("noGPS"),"bad");return;}
   navigator.geolocation.watchPosition(p=>{
-    const c=p.coords;
+    const c=p.coords, first=!pos;
     pos={lat:c.latitude,lon:c.longitude,acc:c.accuracy,heading:c.heading,speed:c.speed,t:p.timestamp};
     setGPS("GPS ±"+Math.round(c.accuracy*1.09361)+" yd", c.accuracy<30?"ok":"");
     if(S.recording){const last=S.trail[S.trail.length-1];
-      if(!last||dist(last,pos)>8){S.trail.push({lat:pos.lat,lon:pos.lon,t:Date.now()}); if(S.trail.length>5000)S.trail.shift(); save();}}
-    renderAll();
-  },e=>{
-    setGPS(e.code===1?"Permiso de GPS negado":"Sin señal GPS","bad");
-  },{enableHighAccuracy:true,maximumAge:2000,timeout:30000});
+      if(!last||dist(last,pos)>8){S.trail.push({lat:pos.lat,lon:pos.lon,t:Date.now()}); if(S.trail.length>5000)S.trail.shift(); persist(); renderTrail(); renderRec();}}
+    if(follow&&HAS_MAP) first?map.setView([pos.lat,pos.lon],15):map.panTo([pos.lat,pos.lon],{animate:true});
+    renderMe(); renderNav();
+  },e=>{ setGPS(e.code===1?T("gpsDenied"):T("gpsNoSignal"),"bad"); },
+  {enableHighAccuracy:true,maximumAge:2000,timeout:30000});
 }
 function setGPS(t,c){const g=$("gps");g.textContent=t;g.className="gps "+(c||"");}
 
@@ -205,192 +344,231 @@ function onOrient(e){
   else if(e.absolute&&typeof e.alpha==="number") h=360-e.alpha;
   if(h==null) return;
   const so=(screen.orientation&&screen.orientation.angle)||window.orientation||0;
-  compass=(h+so+360)%360; renderNav();
+  compass=(h+so+360)%360; renderNav(); renderMe();
 }
 async function enableCompass(){
   try{
     if(typeof DeviceOrientationEvent!=="undefined"&&typeof DeviceOrientationEvent.requestPermission==="function"){
-      const r=await DeviceOrientationEvent.requestPermission(); if(r!=="granted"){$("btnCompass").textContent="Brújula sin permiso";return;}
+      const r=await DeviceOrientationEvent.requestPermission(); if(r!=="granted"){toast(T("compassNo"));return;}
       window.addEventListener("deviceorientation",onOrient,true);
     }else if("ondeviceorientationabsolute" in window){window.addEventListener("deviceorientationabsolute",onOrient,true);}
-    else window.addEventListener("deviceorientation",onOrient,true);
-    $("btnCompass").hidden=true;
+    else if("ondeviceorientation" in window){window.addEventListener("deviceorientation",onOrient,true);}
+    else {toast(T("compassNA"));return;}
+    $("btnCompass").classList.add("on"); toast(T("compassOk"));
     try{if("wakeLock" in navigator) await navigator.wakeLock.request("screen");}catch(e){}
-  }catch(e){$("btnCompass").textContent="Brújula no disponible";}
+  }catch(e){toast(T("compassNA"));}
 }
+$("btnCompass").onclick=enableCompass;
 
 // ---------- puntos ----------
-const TYPES={car:{label:"Carro",color:"#4fb3ff",icon:"🚙"},kill:{label:"Animal",color:"#ff4d4d",icon:"🦌"},pin:{label:"Punto",color:"#e8c547",icon:"📍"}};
-function addPoint(type,name){
-  if(!pos){toast("Todavía no hay GPS. Espere unos segundos al aire libre.");return;}
+const TYPES={car:{color:"#4fb3ff",icon:"🚙"},kill:{color:"#ff4d4d",icon:"🦌"},pin:{color:"#e8c547",icon:"📍"}};
+const label=p=>p.name||T(p.type);
+function addPoint(type,name,at){
+  const where=at||pos;
+  if(!where){toast(T("noFixYet"));return;}
   if(type==="car") S.points=S.points.filter(p=>p.type!=="car");
-  const p={id:Date.now().toString(36),type,name:name||TYPES[type].label,lat:pos.lat,lon:pos.lon,acc:pos.acc,t:Date.now()};
+  const p={id:Date.now().toString(36),type,name:name||"",lat:where.lat,lon:where.lon,t:Date.now()};
   S.points.push(p);
   if(type!=="pin"||!S.target) S.target=p.id;
-  if(type==="kill"&&!S.recording){}
-  save(); renderAll(); toast(TYPES[type].icon+" "+p.name+" guardado");
+  persist(); renderPoints(); renderNav(); toast(TYPES[type].icon+" "+label(p)+" "+T("savedMsg"));
 }
-function toast(msg){const d=$("dir");d.textContent=msg;}
+let toastTimer=0;
+function toast(msg){const t=$("toast"); t.textContent=msg; t.hidden=false; clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.hidden=true,2600);}
 
-// ---------- hoja para nombrar punto ----------
-let sheetType="pin";
-const QUICK={pin:["Rastro de sangre","Puesto / tree stand","Agua","Comedero","Cámara","Huellas","Portón"],kill:["Venado","Alce","Oso","Pavo"]};
-function openSheet(type){
-  sheetType=type; $("sheetTitle").textContent=type==="kill"?"¿Qué animal?":"Nuevo punto";
+let sheetType="pin", sheetAt=null;
+function openSheet(type,at){
+  sheetType=type; sheetAt=at||null;
+  $("sheetTitle").textContent=type==="kill"?T("whichAnimal"):(at?T("newPtHere"):T("newPt"));
   $("pinName").value=""; const q=$("quick"); q.innerHTML="";
-  (QUICK[type]||[]).forEach(n=>{const b=document.createElement("button");b.textContent=n;b.onclick=()=>{$("pinName").value=n;};q.appendChild(b);});
+  T(type==="kill"?"qkill":"qpin").forEach(n=>{const b=document.createElement("button");b.textContent=n;b.onclick=()=>{$("pinName").value=n;};q.appendChild(b);});
   $("sheet").hidden=false;
 }
 $("sheetCancel").onclick=()=>$("sheet").hidden=true;
-$("sheetOk").onclick=()=>{$("sheet").hidden=true; addPoint(sheetType,$("pinName").value.trim());};
-$("btnCar").onclick=()=>addPoint("car","Carro");
+$("sheetOk").onclick=()=>{$("sheet").hidden=true; addPoint(sheetType,$("pinName").value.trim(),sheetAt);};
+$("btnCar").onclick=()=>addPoint("car","");
 $("btnKill").onclick=()=>openSheet("kill");
-$("btnPin").onclick=()=>openSheet("pin");
-$("btnRec").onclick=()=>{S.recording=!S.recording; if(S.recording&&pos) S.trail.push({lat:pos.lat,lon:pos.lon,t:Date.now()}); save(); renderAll();};
-$("btnCompass").onclick=enableCompass;
+$("btnPin").onclick=()=>{openSheet("pin"); if(!S.points.some(p=>p.type==="pin")) toast(T("holdTip"));};
+$("btnRec").onclick=()=>{S.recording=!S.recording; if(S.recording&&pos) S.trail.push({lat:pos.lat,lon:pos.lon,t:Date.now()}); persist(); renderRec(); renderTrail();};
+$("btnInfo").onclick=()=>{renderList(); renderHours(); renderSpecies(); $("info").hidden=false;};
+$("btnCloseInfo").onclick=()=>{$("info").hidden=true; if(HAS_MAP) map.invalidateSize();};
 
 // ---------- pintar ----------
+function renderRec(){const b=$("btnRec"); b.classList.toggle("rec",!!S.recording);
+  b.querySelector("b").textContent=S.recording?"⏹":"⏺";
+  $("recLbl").textContent=S.recording?T("aRecStop")+" ("+S.trail.length+")":T("aRec");}
+function renderTrail(){ if(HAS_MAP) trailLine.setLatLngs(S.trail.map(p=>[p.lat,p.lon])); }
+function renderMe(){
+  if(!pos||!HAS_MAP) return; const ll=[pos.lat,pos.lon];
+  if(!meMarker){meMarker=L.marker(ll,{icon:L.divIcon({className:"",html:'<div class="me"></div>',iconSize:[20,20],iconAnchor:[10,10]}),interactive:false,zIndexOffset:1000}).addTo(map);
+    accCircle=L.circle(ll,{radius:pos.acc,color:"#4fb3ff",weight:1,fillOpacity:.08,interactive:false}).addTo(map);}
+  meMarker.setLatLng(ll); accCircle.setLatLng(ll).setRadius(pos.acc);
+  const h=compass!=null?compass:(pos.heading!=null&&!isNaN(pos.heading)&&pos.speed>0.7?pos.heading:null);
+  if(h!=null){const far=destPoint(pos,h,Math.max(40,pos.acc*1.5));
+    if(!headLine) headLine=L.polyline([ll,far],{color:"#4fb3ff",weight:4,opacity:.8,interactive:false}).addTo(map); else headLine.setLatLngs([ll,far]);}
+}
+function renderPoints(){
+  if(HAS_MAP){ markers.clearLayers();
+    S.points.forEach(p=>{
+      const m=L.marker([p.lat,p.lon],{icon:pinIcon(p.type)}).addTo(markers);
+      m.bindTooltip(label(p),{direction:"top",offset:[0,-30]});
+      m.on("click",()=>{S.target=p.id; persist(); renderNav(); renderTargets();});
+    }); }
+  renderTargets();
+}
 function renderTargets(){
   const box=$("targets"); box.innerHTML="";
   S.points.slice().reverse().forEach(p=>{
     const b=document.createElement("button"); b.className="chip"+(S.target===p.id?" on":"");
-    b.textContent=TYPES[p.type].icon+" "+p.name; b.onclick=()=>{S.target=p.id;save();renderAll();};
+    b.textContent=TYPES[p.type].icon+" "+label(p); b.onclick=()=>{S.target=p.id;persist();renderNav();renderTargets();};
     box.appendChild(b);
   });
 }
 function renderNav(){
   const t=S.points.find(p=>p.id===S.target);
-  const arrow=$("arrow");
-  if(!t){$("dist").textContent="—"; return;}
-  if(!pos){$("dist").textContent="…"; $("dir").textContent="Esperando GPS"; return;}
+  if(!t){$("dist").textContent="—"; $("dir").textContent=T("dirEmpty"); if(guide){guide.remove();guide=null;} return;}
+  if(!pos){$("dist").textContent="…"; $("dir").textContent=T("waitGPS"); return;}
   const d=dist(pos,t), b=bearing(pos,t);
   let facing=compass;
   if(facing==null&&pos.heading!=null&&!isNaN(pos.heading)&&pos.speed>0.7) facing=pos.heading;
-  const rot=facing==null?b:(b-facing+360)%360;
-  arrow.style.transform="rotate("+rot+"deg)";
-  $("dist").textContent=d<Math.max(8,pos.acc)?"¡Llegó!":fmtDist(d);
-  $("dir").textContent=TYPES[t.type].icon+" "+t.name+" · "+card(b)+" "+Math.round(b)+"° · "+fmtM(d)+
-    (facing==null?" · (flecha con el norte arriba; active la brújula o camine)":"");
+  $("arrow").style.transform="rotate("+(facing==null?b:(b-facing+360)%360)+"deg)";
+  $("dist").textContent=d<Math.max(8,pos.acc)?T("arrived"):fmtDist(d);
+  $("dir").textContent=TYPES[t.type].icon+" "+label(t)+" · "+card(b)+" "+Math.round(b)+"°"+(facing==null?T("northUp"):"");
+  if(HAS_MAP){const ll=[[pos.lat,pos.lon],[t.lat,t.lon]];
+    if(!guide) guide=L.polyline(ll,{color:"#fff",weight:2,dashArray:"6 8",opacity:.85,interactive:false}).addTo(map); else guide.setLatLngs(ll);}
 }
 function renderList(){
   const ul=$("list"); ul.innerHTML="";
-  if(!S.points.length){ul.innerHTML='<li class="empty">Aún no hay puntos. Toque “Marcar carro” apenas se baje.</li>';return;}
+  if(!S.points.length){const e=document.createElement("li");e.className="empty";e.textContent=T("noPoints");ul.appendChild(e);}
   S.points.slice().reverse().forEach(p=>{
     const li=document.createElement("li"); li.className="pt";
     const info=document.createElement("div");
-    const n=document.createElement("div"); n.className="name"; n.textContent=TYPES[p.type].icon+" "+p.name;
-    const m=document.createElement("div"); m.className="meta coords";
-    const when=new Date(p.t).toLocaleString("es-CO",{weekday:"short",hour:"numeric",minute:"2-digit"});
+    const n=document.createElement("div"); n.className="name"; n.textContent=TYPES[p.type].icon+" "+label(p);
+    const m=document.createElement("div"); m.className="meta";
+    const when=new Date(p.t).toLocaleString(T("locale"),{weekday:"short",hour:"numeric",minute:"2-digit"});
     m.textContent=p.lat.toFixed(5)+", "+p.lon.toFixed(5)+" · "+when+(pos?" · "+fmtDist(dist(pos,p)):"");
     info.append(n,m);
-    const del=document.createElement("button"); del.className="danger"; del.textContent="Borrar";
-    del.onclick=()=>{ if(del.dataset.c){S.points=S.points.filter(x=>x.id!==p.id); if(S.target===p.id)S.target=S.points.length?S.points[S.points.length-1].id:null; save(); renderAll();}
-      else{del.dataset.c=1; del.textContent="¿Seguro?"; setTimeout(()=>{del.dataset.c="";del.textContent="Borrar";},3000);} };
-    li.append(info,del); ul.appendChild(li);
+    const btns=document.createElement("div"); btns.className="row"; btns.style.flexWrap="nowrap";
+    const go=document.createElement("button"); go.textContent=T("go");
+    go.onclick=()=>{S.target=p.id; persist(); follow=false; $("btnFollow").classList.remove("on"); $("info").hidden=true;
+      if(HAS_MAP){map.invalidateSize(); map.setView([p.lat,p.lon],16);} renderNav(); renderTargets();};
+    const del=document.createElement("button"); del.className="danger"; del.textContent=T("del");
+    del.onclick=()=>{ if(del.dataset.c){S.points=S.points.filter(x=>x.id!==p.id); if(S.target===p.id)S.target=S.points.length?S.points[S.points.length-1].id:null; persist(); renderPoints(); renderNav(); renderList();}
+      else{del.dataset.c=1; del.textContent=T("sure"); setTimeout(()=>{del.dataset.c="";del.textContent=T("del");},3000);} };
+    btns.append(go,del); li.append(info,btns); ul.appendChild(li);
   });
-  const li=document.createElement("li"); li.className="row";
-  const c=document.createElement("button"); c.className="danger"; c.textContent="Borrar camino grabado";
-  c.onclick=()=>{ if(c.dataset.c){S.trail=[];save();renderAll();} else {c.dataset.c=1;c.textContent="¿Seguro? Toque otra vez";} };
-  li.append(c); ul.appendChild(li);
+  if(S.trail.length){
+    const li=document.createElement("li"); li.className="row";
+    const c=document.createElement("button"); c.className="danger"; c.textContent=T("delTrail");
+    c.onclick=()=>{ if(c.dataset.c){S.trail=[];persist();renderTrail();renderRec();renderList();} else {c.dataset.c=1;c.textContent=T("sureAgain");} };
+    li.append(c); ul.appendChild(li);
+  }
 }
-function renderRadar(){
-  const cv=$("radar"), x=cv.getContext("2d"), W=cv.width, C=W/2;
-  x.clearRect(0,0,W,W);
-  const center=pos||S.points[S.points.length-1]||(S.trail[S.trail.length-1]);
-  // anillos
-  x.strokeStyle="#2a3427"; x.lineWidth=2;
-  [0.33,0.66,0.98].forEach(f=>{x.beginPath();x.arc(C,C,C*f,0,7);x.stroke();});
-  x.fillStyle="#a3ab96"; x.font="bold 26px system-ui"; x.textAlign="center"; x.fillText("N",C,30);
-  if(!center){x.fillText("Sin puntos todavía",C,C);return;}
-  const all=S.points.concat(S.trail);
-  let maxD=50; all.forEach(p=>{maxD=Math.max(maxD,dist(center,p));});
-  const scale=(C*0.9)/maxD, k=Math.cos(rad(center.lat));
-  const xy=p=>[C+(p.lon-center.lon)*111320*k*scale, C-(p.lat-center.lat)*110540*scale];
-  // escala
-  x.font="22px system-ui"; x.textAlign="left"; x.fillText("Borde ≈ "+fmtDist(maxD/0.9),12,W-14);
-  // camino
-  if(S.trail.length>1){x.strokeStyle="#ff6a13";x.lineWidth=4;x.lineJoin="round";x.beginPath();
-    S.trail.forEach((p,i)=>{const [a,b]=xy(p); i?x.lineTo(a,b):x.moveTo(a,b);}); x.stroke();}
-  // puntos
-  S.points.forEach(p=>{const [a,b]=xy(p); x.fillStyle=TYPES[p.type].color; x.beginPath(); x.arc(a,b,13,0,7); x.fill();
-    x.fillStyle="#eef0e6"; x.font="20px system-ui"; x.textAlign="center"; x.fillText(p.name.slice(0,14),a,b-20);});
-  // usted
-  if(pos){const [a,b]=xy(pos); x.fillStyle="#fff"; x.beginPath(); x.arc(a,b,11,0,7); x.fill();
-    x.strokeStyle="#151a14"; x.lineWidth=4; x.stroke();
-    if(compass!=null){x.save();x.translate(a,b);x.rotate(rad(compass));x.fillStyle="#fff";x.beginPath();x.moveTo(0,-30);x.lineTo(9,-14);x.lineTo(-9,-14);x.fill();x.restore();}}
+
+// ---------- guardar mapa para usar sin señal ----------
+function tileList(){
+  const urls=[], b=map.getBounds(), z0=map.getZoom(), zMax=Math.min(16,z0+3);
+  const layers=BASES[S.base].concat(S.land?[LAND]:[]);
+  for(let z=Math.max(z0-1,8); z<=zMax; z++){
+    const nw=map.project(b.getNorthWest(),z).divideBy(256).floor(), se=map.project(b.getSouthEast(),z).divideBy(256).floor();
+    for(let x=nw.x;x<=se.x;x++) for(let y=nw.y;y<=se.y;y++) layers.forEach(l=>{
+      const nz=l.options.maxNativeZoom; if(nz!=null&&z>nz) return;
+      urls.push(L.Util.template(l._url,{x,y,z,s:"a"}));
+    });
+  }
+  return urls;
 }
-function renderRec(){const b=$("btnRec"); b.textContent=S.recording?"⏹ Parar camino ("+S.trail.length+")":"⏺ Grabar camino"; b.className=S.recording?"rec":"";}
+$("btnDownload").onclick=async()=>{
+  const msg=$("dlMsg"), bar=$("dlProg");
+  if(!HAS_MAP||!("caches" in window)){msg.textContent=T("offFail");return;}
+  const urls=tileList();
+  if(urls.length>3000){msg.textContent=T("offTooBig");return;}
+  const cache=await caches.open("rastro-tiles"); let done=0, ok=0;
+  bar.hidden=false; bar.max=urls.length; $("btnDownload").disabled=true;
+  const queue=urls.slice();
+  async function worker(){ while(queue.length){ const u=queue.shift();
+      try{ if(!(await cache.match(u))){const r=await fetch(u,{mode:"no-cors"}); await cache.put(u,r);} ok++; }catch(e){}
+      done++; bar.value=done; msg.textContent=T("offRun").replace("{a}",done).replace("{b}",urls.length); } }
+  await Promise.all([1,2,3,4,5,6].map(worker));
+  $("btnDownload").disabled=false; bar.hidden=true;
+  msg.textContent=ok?T("offDone").replace("{n}",ok):T("offFail");
+};
 
 // ---------- sol (algoritmo NOAA) ----------
 function sunTimes(date,lat,lon){
   const J=d=>d/86400000+2440587.5;
   const Js=2451545.0+0.0009+(-lon)/360+Math.round(J(date.getTime())-2451545.0-0.0009-(-lon)/360);
   const M=(357.5291+0.98560028*(Js-2451545))%360, Cc=1.9148*Math.sin(rad(M))+0.02*Math.sin(rad(2*M))+0.0003*Math.sin(rad(3*M));
-  const L=(M+102.9372+Cc+180)%360, Jt=Js+0.0053*Math.sin(rad(M))-0.0069*Math.sin(rad(2*L));
-  const dec=Math.asin(Math.sin(rad(L))*Math.sin(rad(23.44)));
+  const Lm=(M+102.9372+Cc+180)%360, Jt=Js+0.0053*Math.sin(rad(M))-0.0069*Math.sin(rad(2*Lm));
+  const dec=Math.asin(Math.sin(rad(Lm))*Math.sin(rad(23.44)));
   const cosw=(Math.sin(rad(-0.833))-Math.sin(rad(lat))*Math.sin(dec))/(Math.cos(rad(lat))*Math.cos(dec));
   if(cosw<-1||cosw>1) return null;
   const w=deg(Math.acos(cosw)), toDate=j=>new Date((j-2440587.5)*86400000);
   return {rise:toDate(Jt-w/360),set:toDate(Jt+w/360)};
 }
+function refPoint(){ if(pos) return pos; if(HAS_MAP){const c=map.getCenter(); return {lat:c.lat,lon:c.lng};} return S.view||{lat:43.79,lon:-123.06}; }
 function renderHours(){
-  const ref=pos||S.points[S.points.length-1]||{lat:43.79,lon:-123.06};
-  const t=sunTimes(new Date(),ref.lat,ref.lon); if(!t) return;
-  const f=d=>d.toLocaleTimeString("es-CO",{hour:"numeric",minute:"2-digit"});
+  const ref=refPoint(), t=sunTimes(new Date(),ref.lat,ref.lon); if(!t) return;
+  const f=d=>d.toLocaleTimeString(T("locale"),{hour:"numeric",minute:"2-digit"});
   $("hStart").textContent=f(new Date(t.rise-1800000)); $("hEnd").textContent=f(new Date(t.set.getTime()+1800000));
 }
 
 // ---------- especies por zona (Oregon) ----------
+// [español, inglés, nota es, nota en]
 const ZONES={
- nw:{name:"Oeste de las Cascadas: Valle Willamette, Costa Norte y Cascadas oeste",sp:[
-  ["Venado cola negra","Black-tailed deer · la más cazada aquí"],["Alce Roosevelt","Roosevelt elk"],["Oso negro","Black bear"],["Puma","Cougar"],
-  ["Pavo silvestre","Wild turkey · faldas del valle"],["Grouse (gallo de monte)","Ruffed y sooty grouse"],["Codorniz de montaña","Mountain quail"],["Paloma de collar","Band-tailed pigeon"],["Patos y gansos","Waterfowl · humedales del valle"]]},
- sw:{name:"Suroeste: Rogue, Umpqua, Costa Sur",sp:[
-  ["Venado cola negra","Black-tailed deer"],["Alce Roosevelt","Roosevelt elk"],["Oso negro","Black bear · mucha población"],["Puma","Cougar"],
-  ["Pavo silvestre","Wild turkey · muy común"],["Codorniz de montaña y de California","Mountain y California quail"],["Grouse","Ruffed y sooty grouse"]]},
- c:{name:"Centro: Bend, Klamath, este de las Cascadas",sp:[
-  ["Venado bura","Mule deer"],["Alce de las Rocosas","Rocky Mountain elk"],["Antílope","Pronghorn · por sorteo"],["Oso negro","Black bear"],["Puma","Cougar"],
-  ["Pavo silvestre","Wild turkey"],["Chukar","Cañones del río Deschutes"],["Codorniz de California","California quail"],["Patos y gansos","Klamath es zona fuerte"]]},
- ne:{name:"Noreste: Montañas Blue y Wallowa",sp:[
-  ["Venado bura","Mule deer"],["Venado cola blanca","White-tailed deer"],["Alce de las Rocosas","Rocky Mountain elk · la zona más fuerte"],["Oso negro","Black bear"],["Puma","Cougar"],
-  ["Borrego cimarrón","Bighorn sheep · sorteo muy difícil"],["Cabra de montaña","Mountain goat · sorteo"],["Pavo silvestre","Wild turkey"],["Chukar y perdiz húngara","Cañones del Snake y Grande Ronde"],["Faisán","Pheasant"]]},
- se:{name:"Sureste: Desierto alto (Harney, Malheur, Lake)",sp:[
-  ["Venado bura","Mule deer"],["Antílope","Pronghorn · por sorteo"],["Borrego cimarrón de California","Bighorn sheep · sorteo"],["Alce de las Rocosas","Rocky Mountain elk · pocos"],
-  ["Chukar","Muy común en los cañones"],["Urogallo de las artemisas","Sage-grouse · temporada muy limitada"],["Codorniz de California","California quail"],["Patos y gansos","Refugio de Malheur y alrededores"]]}
+ nw:{es:"Oeste de las Cascadas: Valle Willamette, Costa Norte y Cascadas oeste",en:"West Cascades: Willamette Valley, North Coast and west slope",sp:[
+  ["Venado cola negra","Black-tailed deer","la más cazada aquí","most hunted here"],["Alce Roosevelt","Roosevelt elk","",""],["Oso negro","Black bear","",""],["Puma","Cougar","",""],
+  ["Pavo silvestre","Wild turkey","faldas del valle","valley foothills"],["Gallo de monte","Ruffed & sooty grouse","",""],["Codorniz de montaña","Mountain quail","",""],["Paloma de collar","Band-tailed pigeon","",""],["Patos y gansos","Ducks & geese","humedales del valle","valley wetlands"]]},
+ sw:{es:"Suroeste: Rogue, Umpqua, Costa Sur",en:"Southwest: Rogue, Umpqua, South Coast",sp:[
+  ["Venado cola negra","Black-tailed deer","",""],["Alce Roosevelt","Roosevelt elk","",""],["Oso negro","Black bear","mucha población","high numbers"],["Puma","Cougar","",""],
+  ["Pavo silvestre","Wild turkey","muy común","very common"],["Codorniz de montaña y de California","Mountain & California quail","",""],["Gallo de monte","Ruffed & sooty grouse","",""]]},
+ c:{es:"Centro: Bend, Klamath, este de las Cascadas",en:"Central: Bend, Klamath, east of the Cascades",sp:[
+  ["Venado bura","Mule deer","",""],["Alce de las Rocosas","Rocky Mountain elk","",""],["Antílope","Pronghorn","por sorteo","draw only"],["Oso negro","Black bear","",""],["Puma","Cougar","",""],
+  ["Pavo silvestre","Wild turkey","",""],["Chukar","Chukar","cañones del Deschutes","Deschutes canyons"],["Codorniz de California","California quail","",""],["Patos y gansos","Ducks & geese","Klamath es zona fuerte","Klamath Basin is strong"]]},
+ ne:{es:"Noreste: Montañas Blue y Wallowa",en:"Northeast: Blue and Wallowa Mountains",sp:[
+  ["Venado bura","Mule deer","",""],["Venado cola blanca","White-tailed deer","",""],["Alce de las Rocosas","Rocky Mountain elk","la zona más fuerte","best area in the state"],["Oso negro","Black bear","",""],["Puma","Cougar","",""],
+  ["Borrego cimarrón","Bighorn sheep","sorteo muy difícil","very hard draw"],["Cabra de montaña","Mountain goat","por sorteo","draw only"],["Pavo silvestre","Wild turkey","",""],["Chukar y perdiz húngara","Chukar & Hungarian partridge","cañones del Snake y Grande Ronde","Snake & Grande Ronde canyons"],["Faisán","Pheasant","",""]]},
+ se:{es:"Sureste: Desierto alto (Harney, Malheur, Lake)",en:"Southeast: High desert (Harney, Malheur, Lake)",sp:[
+  ["Venado bura","Mule deer","",""],["Antílope","Pronghorn","por sorteo","draw only"],["Borrego cimarrón de California","California bighorn sheep","por sorteo","draw only"],["Alce de las Rocosas","Rocky Mountain elk","pocos","few"],
+  ["Chukar","Chukar","muy común en los cañones","very common in canyons"],["Urogallo de las artemisas","Sage-grouse","temporada muy limitada","very limited season"],["Codorniz de California","California quail","",""],["Patos y gansos","Ducks & geese","Refugio de Malheur","Malheur Refuge area"]]}
 };
 function zoneFor(lat,lon){
   if(lat<41.9||lat>46.4||lon<-124.8||lon>-116.4) return null;
-  const crest=-121.9;
-  if(lon<crest) return lat<43.4?"sw":"nw";
+  if(lon<-121.9) return lat<43.4?"sw":"nw";
   if(lat>44.3&&lon>-120.3) return "ne";
   if(lat<44.0&&lon>-121.0) return "se";
   return "c";
 }
 let zoneManual=false;
 function initZones(){
-  const s=$("region");
-  s.innerHTML='<option value="auto">📍 Según mi ubicación</option>'+Object.entries(ZONES).map(([k,z])=>'<option value="'+k+'">'+z.name+'</option>').join("");
-  s.onchange=()=>{zoneManual=s.value!=="auto"; renderSpecies();};
+  const s=$("region"), v=s.value||"auto";
+  s.innerHTML="";
+  const o=document.createElement("option"); o.value="auto"; o.textContent=T("byLoc"); s.appendChild(o);
+  Object.entries(ZONES).forEach(([k,z])=>{const op=document.createElement("option"); op.value=k; op.textContent=z[LANG]; s.appendChild(op);});
+  s.value=v; s.onchange=()=>{zoneManual=s.value!=="auto"; renderSpecies();};
 }
 function renderSpecies(){
   const s=$("region"); let k=zoneManual?s.value:null;
-  if(!k){const ref=pos||S.points[S.points.length-1]; k=ref?zoneFor(ref.lat,ref.lon):null;}
+  if(!k){const ref=refPoint(); k=zoneFor(ref.lat,ref.lon);}
   const box=$("species"); box.innerHTML="";
-  if(!k){box.innerHTML='<div class="empty">'+(pos?"Está fuera de Oregon. Escoja una zona arriba.":"Esperando GPS… o escoja una zona arriba.")+'</div>';return;}
-  const head=document.createElement("div"); head.innerHTML="<b></b>"; head.firstChild.textContent=ZONES[k].name; head.style.color="var(--blaze)"; box.appendChild(head);
-  ZONES[k].sp.forEach(([a,b])=>{const d=document.createElement("div");const x=document.createElement("b");x.textContent=a;const y=document.createElement("span");y.textContent=b;d.append(x,y);box.appendChild(d);});
+  if(!k){const e=document.createElement("div");e.className="empty";e.textContent=pos?T("outOR"):T("waitOrPick");box.appendChild(e);return;}
+  const head=document.createElement("div"); const hb=document.createElement("b"); hb.textContent=ZONES[k][LANG]; hb.style.color="var(--blaze)"; head.appendChild(hb); box.appendChild(head);
+  ZONES[k].sp.forEach(([es,en,nes,nen])=>{const d=document.createElement("div");const x=document.createElement("b");x.textContent=LANG==="es"?es:en;
+    const y=document.createElement("span");const other=LANG==="es"?en:es, note=LANG==="es"?nes:nen;y.textContent=other+(note?" · "+note:"");d.append(x,y);box.appendChild(d);});
 }
 
-let lastSlow=0;
-function renderAll(){
-  renderTargets(); renderNav(); renderRadar(); renderRec();
-  const now=Date.now(); if(now-lastSlow>15000){lastSlow=now; renderList(); renderHours(); renderSpecies();}
+// ---------- arranque ----------
+function applyLang(){
+  document.documentElement.lang=LANG;
+  document.querySelectorAll("[data-t]").forEach(el=>{el.textContent=T(el.dataset.t);});
+  $("pinName").placeholder=T("ptName");
+  $("btnLang").textContent=LANG==="es"?"EN":"ES";
+  renderRec(); markLayerButtons();
 }
-function renderFull(){lastSlow=0; renderAll();}
-// pintar lista enseguida cuando cambian los puntos
-const _save=save; save=function(){_save(); lastSlow=0;};
-
-initZones(); renderFull(); startGPS();
+$("btnLang").onclick=()=>{LANG=LANG==="es"?"en":"es"; try{localStorage.setItem("rastro-lang",LANG);}catch(e){}
+  applyLang(); initZones(); renderPoints(); renderNav(); if(!$("info").hidden){renderList();renderHours();renderSpecies();}
+  if(pos) setGPS("GPS ±"+Math.round(pos.acc*1.09361)+" yd",pos.acc<30?"ok":"");};
+setBase(BASES[S.base]?S.base:"hyb"); setLand(S.land!==false);
+applyLang(); initZones(); renderPoints(); renderTrail(); renderNav(); startGPS();
 if("serviceWorker" in navigator){navigator.serviceWorker.register("sw.js").catch(()=>{});}
 </script>
 </body>
