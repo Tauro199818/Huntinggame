@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#151a14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Rastro">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Rastro</title>
+<style>
+/* Una sola pantalla oscura, botones grandes para usar con guantes; acento naranja de cacería */
+:root{
+  --bg:#151a14; --panel:#1f261d; --line:#34402f; --fg:#eef0e6; --muted:#a3ab96;
+  --blaze:#ff6a13; --car:#4fb3ff; --kill:#ff4d4d; --pin:#e8c547; --ok:#6fcf73;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{padding:env(safe-area-inset-top,0) max(14px,env(safe-area-inset-right,0px)) calc(20px + env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px))}
+main{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:14px;padding-top:10px}
+header{display:flex;align-items:center;justify-content:space-between;gap:10px}
+h1{font-size:1.5rem;margin:0;letter-spacing:.02em}
+h1 span{color:var(--blaze)}
+h2{font-size:.8rem;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin:0 0 8px}
+.gps{font-size:.8rem;padding:4px 10px;border-radius:999px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.gps.ok{color:var(--ok);border-color:var(--ok)}
+.gps.bad{color:var(--kill);border-color:var(--kill)}
+section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.marks{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button{font:inherit;color:inherit;cursor:pointer;border-radius:12px;border:1px solid var(--line);background:#263023;padding:12px}
+button:focus-visible{outline:3px solid var(--blaze);outline-offset:2px}
+button:active{transform:scale(.98)}
+.big{min-height:84px;font-weight:700;font-size:1.05rem;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.big small{font-weight:400;color:var(--muted);font-size:.78rem}
+.big.car{border-color:var(--car)} .big.car b{color:var(--car)}
+.big.kill{border-color:var(--kill)} .big.kill b{color:var(--kill)}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row button{flex:1 1 auto}
+.targets{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.chip{flex:0 0 auto;padding:8px 12px;border-radius:999px;font-size:.9rem}
+.chip.on{background:var(--blaze);border-color:var(--blaze);color:#1a0d02;font-weight:700}
+.nav{display:grid;grid-template-columns:1fr;justify-items:center;gap:6px;text-align:center}
+#arrow{width:170px;height:170px;transition:transform .25s ease-out}
+.dist{font-size:2.6rem;font-weight:800;font-variant-numeric:tabular-nums;line-height:1}
+.sub{color:var(--muted);font-size:.9rem}
+.empty{color:var(--muted);text-align:center;padding:16px 4px}
+canvas{width:100%;aspect-ratio:1;max-width:100%;display:block;border-radius:10px;background:#10140f}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:.8rem;color:var(--muted);margin-top:8px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:middle}
+.rec{border-color:var(--kill);color:var(--kill);font-weight:700}
+ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+li.pt{display:flex;align-items:center;gap:10px;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:8px}
+li.pt div{min-width:0}
+li.pt .name{font-weight:600}
+li.pt .meta{font-size:.8rem;color:var(--muted);font-variant-numeric:tabular-nums}
+li.pt button{padding:8px 10px;font-size:.85rem}
+.sp{display:grid;grid-template-columns:1fr;gap:6px}
+.sp div{display:flex;justify-content:space-between;gap:10px;border-bottom:1px dashed var(--line);padding-bottom:6px}
+.sp b{font-weight:600}
+.sp span{color:var(--muted);font-size:.85rem;text-align:right}
+select,input{font:inherit;color:var(--fg);background:#10140f;border:1px solid var(--line);border-radius:10px;padding:10px;width:100%}
+.hours{display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:center}
+.hours .v{font-size:1.6rem;font-weight:800;font-variant-numeric:tabular-nums}
+.note{font-size:.78rem;color:var(--muted);margin:8px 0 0}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;z-index:20}
+.sheet>div{background:var(--panel);border:1px solid var(--line);border-radius:16px 16px 0 0;padding:16px;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px));width:100%;max-width:560px;display:flex;flex-direction:column;gap:10px}
+.quick{display:flex;flex-wrap:wrap;gap:8px}
+.quick button{padding:8px 12px;border-radius:999px;font-size:.9rem}
+.primary{background:var(--blaze);border-color:var(--blaze);color:#1a0d02;font-weight:700}
+.danger{color:var(--kill)}
+.coords{font-family:ui-monospace,Menlo,monospace;font-size:.85rem;user-select:all}
+@media (prefers-reduced-motion:reduce){#arrow{transition:none}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Rastr<span>o</span></h1>
+    <div id="gps" class="gps">Buscando GPS…</div>
+  </header>
+
+  <section>
+    <div class="marks">
+      <button class="big car" id="btnCar"><b>🚙 Marcar carro</b><small>Donde lo dejó parqueado</small></button>
+      <button class="big kill" id="btnKill"><b>🦌 Marcar animal</b><small>Donde cayó o lo cazó</small></button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button id="btnPin">📍 Otro punto</button>
+      <button id="btnRec">⏺ Grabar camino</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Volver a…</h2>
+    <div class="targets" id="targets"></div>
+    <div class="nav" id="nav">
+      <svg id="arrow" viewBox="0 0 100 100" aria-hidden="true">
+        <circle cx="50" cy="50" r="46" fill="none" stroke="#34402f" stroke-width="3"/>
+        <path d="M50 8 L72 70 L50 58 L28 70 Z" fill="#ff6a13"/>
+      </svg>
+      <div class="dist" id="dist">—</div>
+      <div class="sub" id="dir">Marque un punto para que la flecha lo guíe</div>
+      <button id="btnCompass" style="margin-top:6px">🧭 Activar brújula</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Mapa sin internet</h2>
+    <canvas id="radar" width="600" height="600"></canvas>
+    <div class="legend">
+      <span><i class="dot" style="background:#fff"></i>Usted</span>
+      <span><i class="dot" style="background:var(--car)"></i>Carro</span>
+      <span><i class="dot" style="background:var(--kill)"></i>Animal</span>
+      <span><i class="dot" style="background:var(--pin)"></i>Otros</span>
+      <span><i class="dot" style="background:var(--blaze)"></i>Camino</span>
+    </div>
+    <p class="note">El norte queda arriba. Funciona sin señal: el GPS del teléfono no usa datos.</p>
+  </section>
+
+  <section>
+    <h2>Horas de cacería hoy</h2>
+    <div class="hours">
+      <div><div class="sub">Empieza</div><div class="v" id="hStart">—</div></div>
+      <div><div class="sub">Termina</div><div class="v" id="hEnd">—</div></div>
+    </div>
+    <p class="note" id="hNote">Media hora antes de la salida del sol hasta media hora después de la puesta. Calculado con su ubicación. Confirme siempre en el reglamento de ODFW.</p>
+  </section>
+
+  <section>
+    <h2>Especies en esta zona</h2>
+    <select id="region" aria-label="Zona de Oregon"></select>
+    <div class="sp" id="species" style="margin-top:10px"></div>
+    <p class="note">Guía general de Oregon. Las temporadas, unidades y tags cambian cada año: revise el reglamento de ODFW antes de salir.</p>
+  </section>
+
+  <section>
+    <h2>Puntos guardados</h2>
+    <ul id="list"></ul>
+  </section>
+</main>
+
+<div class="sheet" id="sheet" hidden>
+  <div>
+    <h2 id="sheetTitle">Nuevo punto</h2>
+    <div class="quick" id="quick"></div>
+    <input id="pinName" placeholder="Nombre del punto" maxlength="40">
+    <div class="row">
+      <button id="sheetCancel">Cancelar</button>
+      <button id="sheetOk" class="primary">Guardar aquí</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+// ---------- datos ----------
+const KEY="rastro-v1";
+let S={points:[],trail:[],target:null,recording:false};
+try{const raw=localStorage.getItem(KEY); if(raw) S=Object.assign(S,JSON.parse(raw));}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
+
+let pos=null;        // {lat,lon,acc,heading,speed,t}
+let compass=null;    // grados desde el norte
+const $=id=>document.getElementById(id);
+
+// ---------- matemáticas ----------
+const R=6371000, rad=d=>d*Math.PI/180, deg=r=>r*180/Math.PI;
+function dist(a,b){const dl=rad(b.lat-a.lat),dn=rad(b.lon-a.lon);
+  const h=Math.sin(dl/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dn/2)**2;
+  return 2*R*Math.asin(Math.sqrt(h));}
+function bearing(a,b){const y=Math.sin(rad(b.lon-a.lon))*Math.cos(rad(b.lat));
+  const x=Math.cos(rad(a.lat))*Math.sin(rad(b.lat))-Math.sin(rad(a.lat))*Math.cos(rad(b.lat))*Math.cos(rad(b.lon-a.lon));
+  return (deg(Math.atan2(y,x))+360)%360;}
+function fmtDist(m){const yd=m*1.09361; if(yd<440) return Math.round(yd)+" yd";
+  return (m/1609.34).toFixed(m<16093?2:1)+" mi";}
+function fmtM(m){return m<1000?Math.round(m)+" m":(m/1000).toFixed(2)+" km";}
+const CARD=["Norte","Noreste","Este","Sureste","Sur","Suroeste","Oeste","Noroeste"];
+const card=b=>CARD[Math.round(b/45)%8];
+
+// ---------- GPS ----------
+function startGPS(){
+  if(!("geolocation" in navigator)){setGPS("Sin GPS","bad");return;}
+  navigator.geolocation.watchPosition(p=>{
+    const c=p.coords;
+    pos={lat:c.latitude,lon:c.longitude,acc:c.accuracy,heading:c.heading,speed:c.speed,t:p.timestamp};
+    setGPS("GPS ±"+Math.round(c.accuracy*1.09361)+" yd", c.accuracy<30?"ok":"");
+    if(S.recording){const last=S.trail[S.trail.length-1];
+      if(!last||dist(last,pos)>8){S.trail.push({lat:pos.lat,lon:pos.lon,t:Date.now()}); if(S.trail.length>5000)S.trail.shift(); save();}}
+    renderAll();
+  },e=>{
+    setGPS(e.code===1?"Permiso de GPS negado":"Sin señal GPS","bad");
+  },{enableHighAccuracy:true,maximumAge:2000,timeout:30000});
+}
+function setGPS(t,c){const g=$("gps");g.textContent=t;g.className="gps "+(c||"");}
+
+// ---------- brújula ----------
+function onOrient(e){
+  let h=null;
+  if(typeof e.webkitCompassHeading==="number") h=e.webkitCompassHeading;
+  else if(e.absolute&&typeof e.alpha==="number") h=360-e.alpha;
+  if(h==null) return;
+  const so=(screen.orientation&&screen.orientation.angle)||window.orientation||0;
+  compass=(h+so+360)%360; renderNav();
+}
+async function enableCompass(){
+  try{
+    if(typeof DeviceOrientationEvent!=="undefined"&&typeof DeviceOrientationEvent.requestPermission==="function"){
+      const r=await DeviceOrientationEvent.requestPermission(); if(r!=="granted"){$("btnCompass").textContent="Brújula sin permiso";return;}
+      window.addEventListener("deviceorientation",onOrient,true);
+    }else if("ondeviceorientationabsolute" in window){window.addEventListener("deviceorientationabsolute",onOrient,true);}
+    else window.addEventListener("deviceorientation",onOrient,true);
+    $("btnCompass").hidden=true;
+    try{if("wakeLock" in navigator) await navigator.wakeLock.request("screen");}catch(e){}
+  }catch(e){$("btnCompass").textContent="Brújula no disponible";}
+}
+
+// ---------- puntos ----------
+const TYPES={car:{label:"Carro",color:"#4fb3ff",icon:"🚙"},kill:{label:"Animal",color:"#ff4d4d",icon:"🦌"},pin:{label:"Punto",color:"#e8c547",icon:"📍"}};
+function addPoint(type,name){
+  if(!pos){toast("Todavía no hay GPS. Espere unos segundos al aire libre.");return;}
+  if(type==="car") S.points=S.points.filter(p=>p.type!=="car");
+  const p={id:Date.now().toString(36),type,name:name||TYPES[type].label,lat:pos.lat,lon:pos.lon,acc:pos.acc,t:Date.now()};
+  S.points.push(p);
+  if(type!=="pin"||!S.target) S.target=p.id;
+  if(type==="kill"&&!S.recording){}
+  save(); renderAll(); toast(TYPES[type].icon+" "+p.name+" guardado");
+}
+function toast(msg){const d=$("dir");d.textContent=msg;}
+
+// ---------- hoja para nombrar punto ----------
+let sheetType="pin";
+const QUICK={pin:["Rastro de sangre","Puesto / tree stand","Agua","Comedero","Cámara","Huellas","Portón"],kill:["Venado","Alce","Oso","Pavo"]};
+function openSheet(type){
+  sheetType=type; $("sheetTitle").textContent=type==="kill"?"¿Qué animal?":"Nuevo punto";
+  $("pinName").value=""; const q=$("quick"); q.innerHTML="";
+  (QUICK[type]||[]).forEach(n=>{const b=document.createElement("button");b.textContent=n;b.onclick=()=>{$("pinName").value=n;};q.appendChild(b);});
+  $("sheet").hidden=false;
+}
+$("sheetCancel").onclick=()=>$("sheet").hidden=true;
+$("sheetOk").onclick=()=>{$("sheet").hidden=true; addPoint(sheetType,$("pinName").value.trim());};
+$("btnCar").onclick=()=>addPoint("car","Carro");
+$("btnKill").onclick=()=>openSheet("kill");
+$("btnPin").onclick=()=>openSheet("pin");
+$("btnRec").onclick=()=>{S.recording=!S.recording; if(S.recording&&pos) S.trail.push({lat:pos.lat,lon:pos.lon,t:Date.now()}); save(); renderAll();};
+$("btnCompass").onclick=enableCompass;
+
+// ---------- pintar ----------
+function renderTargets(){
+  const box=$("targets"); box.innerHTML="";
+  S.points.slice().reverse().forEach(p=>{
+    const b=document.createElement("button"); b.className="chip"+(S.target===p.id?" on":"");
+    b.textContent=TYPES[p.type].icon+" "+p.name; b.onclick=()=>{S.target=p.id;save();renderAll();};
+    box.appendChild(b);
+  });
+}
+function renderNav(){
+  const t=S.points.find(p=>p.id===S.target);
+  const arrow=$("arrow");
+  if(!t){$("dist").textContent="—"; return;}
+  if(!pos){$("dist").textContent="…"; $("dir").textContent="Esperando GPS"; return;}
+  const d=dist(pos,t), b=bearing(pos,t);
+  let facing=compass;
+  if(facing==null&&pos.heading!=null&&!isNaN(pos.heading)&&pos.speed>0.7) facing=pos.heading;
+  const rot=facing==null?b:(b-facing+360)%360;
+  arrow.style.transform="rotate("+rot+"deg)";
+  $("dist").textContent=d<Math.max(8,pos.acc)?"¡Llegó!":fmtDist(d);
+  $("dir").textContent=TYPES[t.type].icon+" "+t.name+" · "+card(b)+" "+Math.round(b)+"° · "+fmtM(d)+
+    (facing==null?" · (flecha con el norte arriba; active la brújula o camine)":"");
+}
+function renderList(){
+  const ul=$("list"); ul.innerHTML="";
+  if(!S.points.length){ul.innerHTML='<li class="empty">Aún no hay puntos. Toque “Marcar carro” apenas se baje.</li>';return;}
+  S.points.slice().reverse().forEach(p=>{
+    const li=document.createElement("li"); li.className="pt";
+    const info=document.createElement("div");
+    const n=document.createElement("div"); n.className="name"; n.textContent=TYPES[p.type].icon+" "+p.name;
+    const m=document.createElement("div"); m.className="meta coords";
+    const when=new Date(p.t).toLocaleString("es-CO",{weekday:"short",hour:"numeric",minute:"2-digit"});
+    m.textContent=p.lat.toFixed(5)+", "+p.lon.toFixed(5)+" · "+when+(pos?" · "+fmtDist(dist(pos,p)):"");
+    info.append(n,m);
+    const del=document.createElement("button"); del.className="danger"; del.textContent="Borrar";
+    del.onclick=()=>{ if(del.dataset.c){S.points=S.points.filter(x=>x.id!==p.id); if(S.target===p.id)S.target=S.points.length?S.points[S.points.length-1].id:null; save(); renderAll();}
+      else{del.dataset.c=1; del.textContent="¿Seguro?"; setTimeout(()=>{del.dataset.c="";del.textContent="Borrar";},3000);} };
+    li.append(info,del); ul.appendChild(li);
+  });
+  const li=document.createElement("li"); li.className="row";
+  const c=document.createElement("button"); c.className="danger"; c.textContent="Borrar camino grabado";
+  c.onclick=()=>{ if(c.dataset.c){S.trail=[];save();renderAll();} else {c.dataset.c=1;c.textContent="¿Seguro? Toque otra vez";} };
+  li.append(c); ul.appendChild(li);
+}
+function renderRadar(){
+  const cv=$("radar"), x=cv.getContext("2d"), W=cv.width, C=W/2;
+  x.clearRect(0,0,W,W);
+  const center=pos||S.points[S.points.length-1]||(S.trail[S.trail.length-1]);
+  // anillos
+  x.strokeStyle="#2a3427"; x.lineWidth=2;
+  [0.33,0.66,0.98].forEach(f=>{x.beginPath();x.arc(C,C,C*f,0,7);x.stroke();});
+  x.fillStyle="#a3ab96"; x.font="bold 26px system-ui"; x.textAlign="center"; x.fillText("N",C,30);
+  if(!center){x.fillText("Sin puntos todavía",C,C);return;}
+  const all=S.points.concat(S.trail);
+  let maxD=50; all.forEach(p=>{maxD=Math.max(maxD,dist(center,p));});
+  const scale=(C*0.9)/maxD, k=Math.cos(rad(center.lat));
+  const xy=p=>[C+(p.lon-center.lon)*111320*k*scale, C-(p.lat-center.lat)*110540*scale];
+  // escala
+  x.font="22px system-ui"; x.textAlign="left"; x.fillText("Borde ≈ "+fmtDist(maxD/0.9),12,W-14);
+  // camino
+  if(S.trail.length>1){x.strokeStyle="#ff6a13";x.lineWidth=4;x.lineJoin="round";x.beginPath();
+    S.trail.forEach((p,i)=>{const [a,b]=xy(p); i?x.lineTo(a,b):x.moveTo(a,b);}); x.stroke();}
+  // puntos
+  S.points.forEach(p=>{const [a,b]=xy(p); x.fillStyle=TYPES[p.type].color; x.beginPath(); x.arc(a,b,13,0,7); x.fill();
+    x.fillStyle="#eef0e6"; x.font="20px system-ui"; x.textAlign="center"; x.fillText(p.name.slice(0,14),a,b-20);});
+  // usted
+  if(pos){const [a,b]=xy(pos); x.fillStyle="#fff"; x.beginPath(); x.arc(a,b,11,0,7); x.fill();
+    x.strokeStyle="#151a14"; x.lineWidth=4; x.stroke();
+    if(compass!=null){x.save();x.translate(a,b);x.rotate(rad(compass));x.fillStyle="#fff";x.beginPath();x.moveTo(0,-30);x.lineTo(9,-14);x.lineTo(-9,-14);x.fill();x.restore();}}
+}
+function renderRec(){const b=$("btnRec"); b.textContent=S.recording?"⏹ Parar camino ("+S.trail.length+")":"⏺ Grabar camino"; b.className=S.recording?"rec":"";}
+
+// ---------- sol (algoritmo NOAA) ----------
+function sunTimes(date,lat,lon){
+  const J=d=>d/86400000+2440587.5;
+  const Js=2451545.0+0.0009+(-lon)/360+Math.round(J(date.getTime())-2451545.0-0.0009-(-lon)/360);
+  const M=(357.5291+0.98560028*(Js-2451545))%360, Cc=1.9148*Math.sin(rad(M))+0.02*Math.sin(rad(2*M))+0.0003*Math.sin(rad(3*M));
+  const L=(M+102.9372+Cc+180)%360, Jt=Js+0.0053*Math.sin(rad(M))-0.0069*Math.sin(rad(2*L));
+  const dec=Math.asin(Math.sin(rad(L))*Math.sin(rad(23.44)));
+  const cosw=(Math.sin(rad(-0.833))-Math.sin(rad(lat))*Math.sin(dec))/(Math.cos(rad(lat))*Math.cos(dec));
+  if(cosw<-1||cosw>1) return null;
+  const w=deg(Math.acos(cosw)), toDate=j=>new Date((j-2440587.5)*86400000);
+  return {rise:toDate(Jt-w/360),set:toDate(Jt+w/360)};
+}
+function renderHours(){
+  const ref=pos||S.points[S.points.length-1]||{lat:43.79,lon:-123.06};
+  const t=sunTimes(new Date(),ref.lat,ref.lon); if(!t) return;
+  const f=d=>d.toLocaleTimeString("es-CO",{hour:"numeric",minute:"2-digit"});
+  $("hStart").textContent=f(new Date(t.rise-1800000)); $("hEnd").textContent=f(new Date(t.set.getTime()+1800000));
+}
+
+// ---------- especies por zona (Oregon) ----------
+const ZONES={
+ nw:{name:"Oeste de las Cascadas: Valle Willamette, Costa Norte y Cascadas oeste",sp:[
+  ["Venado cola negra","Black-tailed deer · la más cazada aquí"],["Alce Roosevelt","Roosevelt elk"],["Oso negro","Black bear"],["Puma","Cougar"],
+  ["Pavo silvestre","Wild turkey · faldas del valle"],["Grouse (gallo de monte)","Ruffed y sooty grouse"],["Codorniz de montaña","Mountain quail"],["Paloma de collar","Band-tailed pigeon"],["Patos y gansos","Waterfowl · humedales del valle"]]},
+ sw:{name:"Suroeste: Rogue, Umpqua, Costa Sur",sp:[
+  ["Venado cola negra","Black-tailed deer"],["Alce Roosevelt","Roosevelt elk"],["Oso negro","Black bear · mucha población"],["Puma","Cougar"],
+  ["Pavo silvestre","Wild turkey · muy común"],["Codorniz de montaña y de California","Mountain y California quail"],["Grouse","Ruffed y sooty grouse"]]},
+ c:{name:"Centro: Bend, Klamath, este de las Cascadas",sp:[
+  ["Venado bura","Mule deer"],["Alce de las Rocosas","Rocky Mountain elk"],["Antílope","Pronghorn · por sorteo"],["Oso negro","Black bear"],["Puma","Cougar"],
+  ["Pavo silvestre","Wild turkey"],["Chukar","Cañones del río Deschutes"],["Codorniz de California","California quail"],["Patos y gansos","Klamath es zona fuerte"]]},
+ ne:{name:"Noreste: Montañas Blue y Wallowa",sp:[
+  ["Venado bura","Mule deer"],["Venado cola blanca","White-tailed deer"],["Alce de las Rocosas","Rocky Mountain elk · la zona más fuerte"],["Oso negro","Black bear"],["Puma","Cougar"],
+  ["Borrego cimarrón","Bighorn sheep · sorteo muy difícil"],["Cabra de montaña","Mountain goat · sorteo"],["Pavo silvestre","Wild turkey"],["Chukar y perdiz húngara","Cañones del Snake y Grande Ronde"],["Faisán","Pheasant"]]},
+ se:{name:"Sureste: Desierto alto (Harney, Malheur, Lake)",sp:[
+  ["Venado bura","Mule deer"],["Antílope","Pronghorn · por sorteo"],["Borrego cimarrón de California","Bighorn sheep · sorteo"],["Alce de las Rocosas","Rocky Mountain elk · pocos"],
+  ["Chukar","Muy común en los cañones"],["Urogallo de las artemisas","Sage-grouse · temporada muy limitada"],["Codorniz de California","California quail"],["Patos y gansos","Refugio de Malheur y alrededores"]]}
+};
+function zoneFor(lat,lon){
+  if(lat<41.9||lat>46.4||lon<-124.8||lon>-116.4) return null;
+  const crest=-121.9;
+  if(lon<crest) return lat<43.4?"sw":"nw";
+  if(lat>44.3&&lon>-120.3) return "ne";
+  if(lat<44.0&&lon>-121.0) return "se";
+  return "c";
+}
+let zoneManual=false;
+function initZones(){
+  const s=$("region");
+  s.innerHTML='<option value="auto">📍 Según mi ubicación</option>'+Object.entries(ZONES).map(([k,z])=>'<option value="'+k+'">'+z.name+'</option>').join("");
+  s.onchange=()=>{zoneManual=s.value!=="auto"; renderSpecies();};
+}
+function renderSpecies(){
+  const s=$("region"); let k=zoneManual?s.value:null;
+  if(!k){const ref=pos||S.points[S.points.length-1]; k=ref?zoneFor(ref.lat,ref.lon):null;}
+  const box=$("species"); box.innerHTML="";
+  if(!k){box.innerHTML='<div class="empty">'+(pos?"Está fuera de Oregon. Escoja una zona arriba.":"Esperando GPS… o escoja una zona arriba.")+'</div>';return;}
+  const head=document.createElement("div"); head.innerHTML="<b></b>"; head.firstChild.textContent=ZONES[k].name; head.style.color="var(--blaze)"; box.appendChild(head);
+  ZONES[k].sp.forEach(([a,b])=>{const d=document.createElement("div");const x=document.createElement("b");x.textContent=a;const y=document.createElement("span");y.textContent=b;d.append(x,y);box.appendChild(d);});
+}
+
+let lastSlow=0;
+function renderAll(){
+  renderTargets(); renderNav(); renderRadar(); renderRec();
+  const now=Date.now(); if(now-lastSlow>15000){lastSlow=now; renderList(); renderHours(); renderSpecies();}
+}
+function renderFull(){lastSlow=0; renderAll();}
+// pintar lista enseguida cuando cambian los puntos
+const _save=save; save=function(){_save(); lastSlow=0;};
+
+initZones(); renderFull(); startGPS();
+if("serviceWorker" in navigator){navigator.serviceWorker.register("sw.js").catch(()=>{});}
+</script>
+</body>
+</html>
